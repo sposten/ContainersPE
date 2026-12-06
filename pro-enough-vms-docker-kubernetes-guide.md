@@ -456,6 +456,7 @@ Cloud images ship mostly blank. On first boot, a program called **cloud-init** r
 #cloud-config
 hostname: web1
 users:
+  - default                     # Keep the distro user (ubuntu/ec2-user) so multipass exec & EC2 --key-name still work
   - name: alex
     groups: [sudo]
     shell: /bin/bash
@@ -468,7 +469,7 @@ runcmd:
   - systemctl enable --now nginx
 ```
 
-The first line, `#cloud-config`, is required; without it cloud-init ignores the file. Pass it in when you launch:
+The first line, `#cloud-config`, is required; without it cloud-init ignores the file. Including `- default` under `users:` keeps the image's built-in user alongside `alex`; without it, cloud-init replaces the default user and breaks `multipass exec` and EC2 `--key-name` logins. Pass the file in when you launch:
 
 ```bash
 # AWS CLI (placeholder IDs)
