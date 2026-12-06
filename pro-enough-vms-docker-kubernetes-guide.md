@@ -1675,7 +1675,7 @@ kubectl auth can-i list secrets -n tally --as alex
 Grant the least privilege that works. In particular, `list secrets` and `create pods` are much more powerful than they sound: a person who can create pods can usually mount any Secret in that namespace.
 
 #### Pod Security
-**Pod Security Admission** enforces one of three built-in profiles per namespace (`privileged`, `baseline`, `restricted`) with a label. `restricted` requires the habits from Section 23: non-root, no privilege escalation, dropped capabilities.
+**Pod Security Admission** enforces one of three built-in profiles per namespace (`privileged`, `baseline`, `restricted`) with a label. `restricted` requires the habits from Section 23: non-root, no privilege escalation, dropped capabilities, and a `seccompProfile` (`RuntimeDefault` or `Localhost`).
 
 ```bash
 kubectl label namespace tally pod-security.kubernetes.io/enforce=restricted
@@ -2241,6 +2241,7 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
           image: tally:1.0
