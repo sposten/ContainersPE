@@ -1945,12 +1945,14 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
 
 # ---- Final stage: just the runtime, the venv and the code ----
 FROM python:3.13-slim
-ARG APP_VERSION=dev
-ENV PATH="/venv/bin:$PATH" PYTHONUNBUFFERED=1 APP_VERSION=$APP_VERSION
+ENV PATH="/venv/bin:$PATH" PYTHONUNBUFFERED=1
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build /venv /venv
 COPY app.py .
+# Put fast-changing build args late so version bumps don't bust the /venv layer cache
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 USER 10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
