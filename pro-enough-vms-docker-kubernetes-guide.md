@@ -2495,7 +2495,7 @@ The Docker equivalents: same network? Using the service name rather than `localh
 
 #### "Works on My Machine"
 Containers shrink this problem, but don't erase it. Compare, in order:
-- **Same image?** Compare digests (`docker image inspect --format '{{.Id}}'`, or the `imageID` in `kubectl get pod -o yaml`), not tags.
+- **Same image?** Compare registry manifest digests (`docker image inspect --format '{{.RepoDigests}}'` — or `docker buildx imagetools inspect <image>` — against `imageID` in `kubectl get pod -o yaml`), not tags. *(Don't use Docker's `{{.Id}}`: on the classic image store that's the local config hash, which won't match the manifest digest in Kubernetes `imageID`.)*
 - **Same architecture?** `exec format error` means an arm64 image on amd64 or vice versa; build multi-platform (Section 17).
 - **Same config?** Diff the environment: `docker exec web env` versus `kubectl exec <pod> -- env`. Missing Secrets and ConfigMap keys are common.
 - **Same dependencies?** A database version, an external API, a feature flag.
