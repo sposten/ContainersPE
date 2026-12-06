@@ -1046,10 +1046,12 @@ Every option below runs a small Linux VM; they differ in polish, speed and licen
 | **Apple `container`** | macOS 26+ on Apple Silicon | Free, open source | Apple's own tool; runs each container in its own lightweight VM |
 
 ```bash
-brew install colima docker docker-compose   # The CLI tools, no Docker Desktop
-colima start --cpu 4 --memory 8             # Boots the VM; `docker` now talks to it
-docker context ls                           # See (and switch) which engine the CLI uses
+brew install colima docker docker-compose docker-buildx   # CLI tools + plugins, no Docker Desktop
+colima start --cpu 4 --memory 8                           # Boots the VM; `docker` now talks to it
+docker context ls                                         # See (and switch) which engine the CLI uses
 ```
+
+*(With Homebrew's `docker` CLI, follow the post-install caveat to add `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]` to `~/.docker/config.json` — `/usr/local/...` on Intel Macs — or `docker compose` and `docker buildx` won't be recognized as subcommands.)*
 
 `docker context` is worth knowing: if `docker ps` shows nothing you expected, you may be talking to a different engine than you think.
 
