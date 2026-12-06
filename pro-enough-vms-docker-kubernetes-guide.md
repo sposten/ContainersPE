@@ -656,7 +656,7 @@ docker system prune             # Stopped containers, unused networks, dangling 
 ```
 
 #### PID 1 and Signals
-The command in a container runs as **PID 1**, which has a special job in Linux: it must handle signals and reap zombie child processes. Many apps don't, which is why some containers take ten seconds to stop (they ignore SIGTERM, so Docker eventually sends SIGKILL). Fixes: use the **exec form** of `CMD` in your Dockerfile (Section 16) so your app receives signals directly, or start with `docker run --init`, which adds a tiny init process.
+The command in a container runs as **PID 1**, which gets special treatment from Linux: the kernel drops unhandled `SIGTERM` signals for PID 1, and PID 1 is responsible for reaping orphaned zombie child processes. That creates two common causes of containers hanging for ten seconds before `SIGKILL`: using the **shell form** of `CMD` (which makes `/bin/sh` PID 1, and `sh` doesn't forward signals to your app), or running an app as PID 1 that doesn't register its own `SIGTERM` handler. Fixes: use the **exec form** of `CMD` (Section 16) so servers that handle `SIGTERM` (like Gunicorn and nginx) receive it directly, and for apps that don't handle signals or that spawn subprocesses, add a signal handler or run with `docker run --init`, which puts a tiny init process at PID 1.
 
 > **Try It Yourself (5 mins):** Start a throwaway database and talk to it:
 > ```bash
