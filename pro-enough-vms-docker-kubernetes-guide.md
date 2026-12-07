@@ -217,11 +217,14 @@ sudo usermod -aG libvirt "$USER"       # Log out and back in afterward
 # Fedora
 sudo dnf install @virtualization
 sudo systemctl enable --now libvirtd
+sudo usermod -aG libvirt "$USER"       # Log out and back in afterward
 ```
 
-Now create a VM from an installer ISO, entirely from the command line:
+By default, `virsh` and `virt-install` connect to a per-user `qemu:///session` daemon (which lacks the `default` NAT network and won't show VMs created in `virt-manager`), while `virt-manager` uses the system daemon (`qemu:///system`). Point the CLI at the system daemon (add this line to `~/.bashrc` to make it permanent), then create a VM from an installer ISO:
 
 ```bash
+export LIBVIRT_DEFAULT_URI="qemu:///system"
+
 virt-install \
   --name lab1 \
   --memory 4096 --vcpus 2 \
