@@ -2377,13 +2377,13 @@ Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have bee
 deployment "web" successfully rolled out
 ```
 
-In a second terminal, run a loop during the rollout to prove there's no downtime (use your address, or the port-forward):
+In a second terminal, run a loop during the rollout to watch zero-downtime traffic shift (use your `cloud-provider-kind` address; `port-forward` won't work here because it pins to one pod and drops as soon as that pod terminates — if you skipped `cloud-provider-kind`, run the loop inside the cluster with `kubectl -n tally run curl --rm -it --image=curlimages/curl --restart=Never -- sh -c 'while true; do curl -s http://web/; echo; sleep 0.5; done'`):
 
 ```bash
 while true; do curl -s http://<ADDRESS>/ | grep -o '"version":"[0-9.]*"'; sleep 0.5; done
 ```
 
-You'll see `1.0` and `1.1` interleave, then only `1.1`, and never an error, because `maxUnavailable: 0` plus the readiness probe means an old pod only leaves after a new one is ready.
+You'll see `1.0` and `1.1` interleave, then only `1.1`, because `maxUnavailable: 0` plus the readiness probe means an old pod only leaves after a new one is ready. *(Under heavy production traffic, also add a short `lifecycle.preStop` delay such as `sleep 5`: Kubernetes removes the pod from Service endpoints and sends `SIGTERM` in parallel, so a brief pause lets load balancers finish updating before the app stops accepting connections.)*
 
 #### A Bad Release, and the Undo Button
 Now ship a mistake: a tag that was never built.
