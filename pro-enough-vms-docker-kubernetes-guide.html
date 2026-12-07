@@ -357,6 +357,18 @@
     .callout.try { background: #fffbeb; border-color: #d97706; }
     .quote { margin: 1rem 0; padding: 0.4rem 1rem; border-left: 4px solid var(--border); color: var(--muted); }
 
+    /* Math (MathJax SVG) and figures */
+    .math-display { overflow-x: auto; margin: 1rem 0; text-align: center; }
+    .math-display mjx-container[display="true"] { margin: 0.4em 0 !important; }
+    mjx-container svg { overflow: visible; }
+    figure { margin: 1.2rem 0; text-align: center; }
+    img { max-width: 100%; height: auto; }
+    figcaption, .figcap { color: var(--muted); font-size: 0.88rem; margin-top: 0.4rem; }
+    @media print {
+      .math-display { overflow: visible; page-break-inside: avoid; }
+      img { max-height: 7.5in; page-break-inside: avoid; }
+    }
+
 </style>
 </head>
 <body>
@@ -438,29 +450,7 @@
 <li><a href="#kubernetes-rollouts-and-packaging">Kubernetes: Rollouts and Packaging</a></li>
 </ul>
 </li>
-<li><a href="#appendix-b-the-pro-enough-glossary">Appendix B: The "Pro Enough" Glossary</a><ul>
-<li><a href="#a">A</a></li>
-<li><a href="#b">B</a></li>
-<li><a href="#c">C</a></li>
-<li><a href="#d">D</a></li>
-<li><a href="#e">E</a></li>
-<li><a href="#f">F</a></li>
-<li><a href="#g">G</a></li>
-<li><a href="#h">H</a></li>
-<li><a href="#i">I</a></li>
-<li><a href="#jk">J–K</a></li>
-<li><a href="#l">L</a></li>
-<li><a href="#m">M</a></li>
-<li><a href="#n">N</a></li>
-<li><a href="#o">O</a></li>
-<li><a href="#p">P</a></li>
-<li><a href="#q">Q</a></li>
-<li><a href="#r">R</a></li>
-<li><a href="#s">S</a></li>
-<li><a href="#t">T</a></li>
-<li><a href="#uv">U–V</a></li>
-<li><a href="#wx">W–X</a></li>
-</ul>
+<li><a href="#appendix-b-the-pro-enough-glossary">Appendix B: The "Pro Enough" Glossary</a>
 </li>
 <li><a href="#appendix-c-where-to-learn-more">Appendix C: Where to Learn More</a><ul>
 <li><a href="#books">Books</a></li>
@@ -708,9 +698,12 @@ sudo usermod -aG libvirt "$USER"       # Log out and back in afterward
 # Fedora
 sudo dnf install @virtualization
 sudo systemctl enable --now libvirtd
+sudo usermod -aG libvirt "$USER"       # Log out and back in afterward
 </code></pre>
-<p>Now create a VM from an installer ISO, entirely from the command line:</p>
-<pre><code class="language-bash">virt-install \
+<p>By default, <code>virsh</code> and <code>virt-install</code> connect to a per-user <code>qemu:///session</code> daemon (which lacks the <code>default</code> NAT network and won't show VMs created in <code>virt-manager</code>), while <code>virt-manager</code> uses the system daemon (<code>qemu:///system</code>). Point the CLI at the system daemon (add this line to <code>~/.bashrc</code> to make it permanent), then create a VM from an installer ISO:</p>
+<pre><code class="language-bash">export LIBVIRT_DEFAULT_URI="qemu:///system"
+
+virt-install \
   --name lab1 \
   --memory 4096 --vcpus 2 \
   --disk size=20 \
@@ -981,6 +974,7 @@ virsh net-dhcp-leases default
 <pre><code class="language-yaml">#cloud-config
 hostname: web1
 users:
+  - default                     # Keep the distro user (ubuntu/ec2-user) so multipass exec &amp; EC2 --key-name still work
   - name: alex
     groups: [sudo]
     shell: /bin/bash
@@ -992,7 +986,7 @@ packages: [nginx, git]
 runcmd:
   - systemctl enable --now nginx
 </code></pre>
-<p>The first line, <code>#cloud-config</code>, is required; without it cloud-init ignores the file. Pass it in when you launch:</p>
+<p>The first line, <code>#cloud-config</code>, is required; without it cloud-init ignores the file. Including <code>- default</code> under <code>users:</code> keeps the image's built-in user alongside <code>alex</code>; without it, cloud-init replaces the default user and breaks <code>multipass exec</code> and EC2 <code>--key-name</code> logins. Pass the file in when you launch:</p>
 <pre><code class="language-bash"># AWS CLI (placeholder IDs)
 aws ec2 run-instances --image-id ami-0123456789abcdef0 --instance-type t3.small \
   --key-name alex-laptop --user-data file://cloud-init.yaml
@@ -1195,7 +1189,7 @@ docker image prune -a           # Delete images no container uses
 docker system prune             # Stopped containers, unused networks, dangling images, cache
 </code></pre>
 <h4 id="pid-1-and-signals">PID 1 and Signals</h4>
-<p>The command in a container runs as <strong>PID 1</strong>, which has a special job in Linux: it must handle signals and reap zombie child processes. Many apps don't, which is why some containers take ten seconds to stop (they ignore SIGTERM, so Docker eventually sends SIGKILL). Fixes: use the <strong>exec form</strong> of <code>CMD</code> in your Dockerfile (Section 16) so your app receives signals directly, or start with <code>docker run --init</code>, which adds a tiny init process.</p>
+<p>The command in a container runs as <strong>PID 1</strong>, which gets special treatment from Linux: the kernel drops unhandled <code>SIGTERM</code> signals for PID 1, and PID 1 is responsible for reaping orphaned zombie child processes. That creates two common causes of containers hanging for ten seconds before <code>SIGKILL</code>: using the <strong>shell form</strong> of <code>CMD</code> (which makes <code>/bin/sh</code> PID 1, and <code>sh</code> doesn't forward signals to your app), or running an app as PID 1 that doesn't register its own <code>SIGTERM</code> handler. Fixes: use the <strong>exec form</strong> of <code>CMD</code> (Section 16) so servers that handle <code>SIGTERM</code> (like Gunicorn and nginx) receive it directly, and for apps that don't handle signals or that spawn subprocesses, add a signal handler or run with <code>docker run --init</code>, which puts a tiny init process at PID 1.</p>
 <div class="callout try">
 <p><strong>Try It Yourself (5 mins):</strong> Start a throwaway database and talk to it:</p>
 <pre><code class="language-bash">docker run -d --name pg -e POSTGRES_PASSWORD=devonly -p 127.0.0.1:5432:5432 postgres:18
@@ -1322,7 +1316,7 @@ RUN CGO_ENABLED=0 go build -o /out/server ./cmd/server
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /out/server /server
-USER nonroot
+USER 65532:65532    # distroless 'nonroot' UID (numeric so Kubernetes can verify runAsNonRoot)
 ENTRYPOINT ["/server"]
 </code></pre>
 <p>The final image contains one static binary and almost nothing else: often under 20 MB, with nothing for an attacker to use. You'll write a Python version in Part 5.</p>
@@ -1631,10 +1625,11 @@ podman kube play pod.yaml        # Run Kubernetes Pod YAML locally
 </tr>
 </tbody>
 </table>
-<pre><code class="language-bash">brew install colima docker docker-compose   # The CLI tools, no Docker Desktop
-colima start --cpu 4 --memory 8             # Boots the VM; `docker` now talks to it
-docker context ls                           # See (and switch) which engine the CLI uses
+<pre><code class="language-bash">brew install colima docker docker-compose docker-buildx   # CLI tools + plugins, no Docker Desktop
+colima start --cpu 4 --memory 8                           # Boots the VM; `docker` now talks to it
+docker context ls                                         # See (and switch) which engine the CLI uses
 </code></pre>
+<p><em>(With Homebrew's <code>docker</code> CLI, follow the post-install caveat to add <code>"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]</code> to <code>~/.docker/config.json</code> — <code>/usr/local/...</code> on Intel Macs — or <code>docker compose</code> and <code>docker buildx</code> won't be recognized as subcommands.)</em></p>
 <p><code>docker context</code> is worth knowing: if <code>docker ps</code> shows nothing you expected, you may be talking to a different engine than you think.</p>
 <div class="callout try">
 <p><strong>Try It Yourself (5 mins):</strong> Run <code>docker context ls</code> and <code>docker info --format '{{.OperatingSystem}}'</code> to see exactly which engine and VM your CLI is pointed at. If you have Podman, run <code>podman run --rm alpine id</code> and then <code>podman unshare cat /proc/self/uid_map</code> to see the user-namespace mapping that makes rootless work.</p>
@@ -2312,7 +2307,7 @@ kubectl auth can-i list secrets -n tally --as alex
 </code></pre>
 <p>Grant the least privilege that works. In particular, <code>list secrets</code> and <code>create pods</code> are much more powerful than they sound: a person who can create pods can usually mount any Secret in that namespace.</p>
 <h4 id="pod-security">Pod Security</h4>
-<p><strong>Pod Security Admission</strong> enforces one of three built-in profiles per namespace (<code>privileged</code>, <code>baseline</code>, <code>restricted</code>) with a label. <code>restricted</code> requires the habits from Section 23: non-root, no privilege escalation, dropped capabilities.</p>
+<p><strong>Pod Security Admission</strong> enforces one of three built-in profiles per namespace (<code>privileged</code>, <code>baseline</code>, <code>restricted</code>) with a label. <code>restricted</code> requires the habits from Section 23: non-root, no privilege escalation, dropped capabilities, and a <code>seccompProfile</code> (<code>RuntimeDefault</code> or <code>Localhost</code>).</p>
 <pre><code class="language-bash">kubectl label namespace tally pod-security.kubernetes.io/enforce=restricted
 </code></pre>
 <h4 id="network-policies">Network Policies</h4>
@@ -2502,12 +2497,14 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
 
 # ---- Final stage: just the runtime, the venv and the code ----
 FROM python:3.13-slim
-ARG APP_VERSION=dev
-ENV PATH="/venv/bin:$PATH" PYTHONUNBUFFERED=1 APP_VERSION=$APP_VERSION
+ENV PATH="/venv/bin:$PATH" PYTHONUNBUFFERED=1
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build /venv /venv
 COPY app.py .
+# Put fast-changing build args late so version bumps don't bust the /venv layer cache
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 USER 10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
@@ -2740,6 +2737,7 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
           image: tally:1.0
@@ -2839,10 +2837,10 @@ kubectl -n tally rollout status deployment/web
 Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
 deployment "web" successfully rolled out
 </code></pre>
-<p>In a second terminal, run a loop during the rollout to prove there's no downtime (use your address, or the port-forward):</p>
+<p>In a second terminal, run a loop during the rollout to watch zero-downtime traffic shift (use your <code>cloud-provider-kind</code> address; <code>port-forward</code> won't work here because it pins to one pod and drops as soon as that pod terminates — if you skipped <code>cloud-provider-kind</code>, run the loop inside the cluster with <code>kubectl -n tally run curl --rm -it --image=curlimages/curl --restart=Never -- sh -c 'while true; do curl -s http://web/; echo; sleep 0.5; done'</code>):</p>
 <pre><code class="language-bash">while true; do curl -s http://&lt;ADDRESS&gt;/ | grep -o '"version":"[0-9.]*"'; sleep 0.5; done
 </code></pre>
-<p>You'll see <code>1.0</code> and <code>1.1</code> interleave, then only <code>1.1</code>, and never an error, because <code>maxUnavailable: 0</code> plus the readiness probe means an old pod only leaves after a new one is ready.</p>
+<p>You'll see <code>1.0</code> and <code>1.1</code> interleave, then only <code>1.1</code>, because <code>maxUnavailable: 0</code> plus the readiness probe means an old pod only leaves after a new one is ready. <em>(Under heavy production traffic, also add a short <code>lifecycle.preStop</code> delay such as <code>sleep 5</code>: Kubernetes removes the pod from Service endpoints and sends <code>SIGTERM</code> in parallel, so a brief pause lets load balancers finish updating before the app stops accepting connections.)</em></p>
 <h4 id="a-bad-release-and-the-undo-button">A Bad Release, and the Undo Button</h4>
 <p>Now ship a mistake: a tag that was never built.</p>
 <pre><code class="language-bash">kubectl -n tally set image deployment/web web=tally:1.2
@@ -2962,7 +2960,7 @@ kubectl get events -n tally --sort-by=.lastTimestamp     # Everything that happe
 <p>The Docker equivalents: same network? Using the service name rather than <code>localhost</code>? <code>-p</code> in the right order? Bound to <code>0.0.0.0</code> inside the container?</p>
 <h4 id="works-on-my-machine">"Works on My Machine"</h4>
 <p>Containers shrink this problem, but don't erase it. Compare, in order:
-- <strong>Same image?</strong> Compare digests (<code>docker image inspect --format '{{.Id}}'</code>, or the <code>imageID</code> in <code>kubectl get pod -o yaml</code>), not tags.
+- <strong>Same image?</strong> Compare registry manifest digests (<code>docker image inspect --format '{{.RepoDigests}}'</code> — or <code>docker buildx imagetools inspect &lt;image&gt;</code> — against <code>imageID</code> in <code>kubectl get pod -o yaml</code>), not tags. <em>(Don't use Docker's <code>{{.Id}}</code>: on the classic image store that's the local config hash, which won't match the manifest digest in Kubernetes <code>imageID</code>.)</em>
 - <strong>Same architecture?</strong> <code>exec format error</code> means an arm64 image on amd64 or vice versa; build multi-platform (Section 17).
 - <strong>Same config?</strong> Diff the environment: <code>docker exec web env</code> versus <code>kubectl exec &lt;pod&gt; -- env</code>. Missing Secrets and ConfigMap keys are common.
 - <strong>Same dependencies?</strong> A database version, an external API, a feature flag.
