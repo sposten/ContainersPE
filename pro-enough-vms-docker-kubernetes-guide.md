@@ -777,7 +777,7 @@ RUN CGO_ENABLED=0 go build -o /out/server ./cmd/server
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /out/server /server
-USER nonroot
+USER 65532:65532    # distroless 'nonroot' UID (numeric so Kubernetes can verify runAsNonRoot)
 ENTRYPOINT ["/server"]
 ```
 
